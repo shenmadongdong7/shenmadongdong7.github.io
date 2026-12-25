@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第六届曙光杯 · 实时可视化对阵看板</title>
+  <style>
+    :root[data-theme="dark"] {
+      --bg: #0b1020;
+      --bg-sub: #0f162b;
+      --card: #141c33;
+      --card-head: #1a2440;
+      --border: #263457;
+      --fg: #e8eefc;
+      --muted: #8c9cc0;
+      --primary: #38bdf8;
+      --primary-fg: #081224;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #f43f5e;
+      --chart1: #38bdf8;
+      --chart2: #f43f5e;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    :root[data-theme="light"] {
+      --bg: #f4f6fb;
+      --bg-sub: #ebeef7;
+      --card: #ffffff;
+      --card-head: #f1f5f9;
+      --border: #d5deee;
+      --fg: #0f172a;
+      --muted: #5b6b88;
+      --primary: #0284c7;
+      --primary-fg: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #e11d48;
+      --chart1: #0284c7;
+      --chart2: #e11d48;
+      --shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .container { max-width: 1320px; margin: 0 auto; padding: 16px; }
+    .header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .header-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .title-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--bg-sub); color: var(--muted);
+    }
+    .pill-live { border-color: rgba(34,197,94,0.45); background: rgba(34,197,94,0.12); color: var(--success); }
+    .dot-pulse {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--success);
+      animation: pulse 1.6s infinite;
+    }
+    .dot-red { background: var(--error); animation: pulse 1.1s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn {
+      cursor: pointer; border: 1px solid var(--border); background: var(--bg-sub); color: var(--fg);
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; transition: all .15s;
+    }
+    .btn:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .btn-active:hover { color: var(--primary-fg); opacity: 0.92; }
+
+    .subline { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; white-space: nowrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+    .live-strip {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+    }
+    .live-banner-card {
+      flex: 1 1 320px; cursor: pointer;
+      background: linear-gradient(135deg, rgba(244,63,94,0.12), rgba(56,189,248,0.10));
+      border: 1px solid rgba(244,63,94,0.5); border-radius: 12px; padding: 12px 16px;
+    }
+
+    .section {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      margin-bottom: 18px; overflow: hidden; box-shadow: var(--shadow);
+    }
+    .section-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .section-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .section-title-row h2 { margin: 0; font-size: 17px; font-weight: 800; }
+
+    .badge-death { background: rgba(244,63,94,0.16); color: var(--error); border: 1px solid rgba(244,63,94,0.45); }
+    .badge-heaven { background: rgba(34,197,94,0.15); color: var(--success); border: 1px solid rgba(34,197,94,0.42); }
+    .badge-shark { background: rgba(245,158,11,0.16); color: var(--warning); border: 1px solid rgba(245,158,11,0.42); }
+
+    .roster-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+    .roster-btn {
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 8px; font-size: 12px;
+      background: var(--bg-sub); border: 1px solid var(--border); color: var(--fg);
+    }
+    .roster-btn:hover { border-color: var(--primary); }
+    .roster-btn.hl { outline: 2px solid var(--primary); border-color: var(--primary); }
+
+    .seed {
+      display: inline-block; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px; font-weight: 800; padding: 1px 5px; border-radius: 4px; line-height: 1.3;
+    }
+    .seed-top5 { background: rgba(245,158,11,0.20); color: var(--warning); border: 1px solid rgba(245,158,11,0.45); }
+    .seed-mid { background: rgba(56,189,248,0.18); color: var(--primary); border: 1px solid rgba(56,189,248,0.40); }
+    .seed-low { background: rgba(140,156,192,0.14); color: var(--muted); border: 1px solid rgba(140,156,192,0.30); }
+
+    .bracket-wrap { overflow-x: auto; padding: 14px 16px; background: var(--bg-sub); }
+    .bracket-wrap::-webkit-scrollbar { height: 8px; }
+    .bracket-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+    .bracket-canvas { position: relative; }
+
+    .mcard {
+      background: var(--card); border: 1px solid var(--border); border-radius: 9px;
+      overflow: hidden; box-shadow: 0 3px 10px rgba(0,0,0,0.18); transition: border-color .15s, transform .15s;
+    }
+    .mcard.clickable { cursor: pointer; }
+    .mcard.clickable:hover { border-color: var(--primary); transform: translateY(-1px); }
+    .mcard.is-live { border-color: var(--error); box-shadow: 0 0 0 1px rgba(244,63,94,0.45), 0 4px 14px rgba(244,63,94,0.22); }
+    .mcard.is-final { border-color: var(--warning); }
+    .mcard.is-bye { opacity: 0.72; }
+
+    .mhead {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 4px 9px; background: var(--card-head); border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .mcode { font-family: ui-monospace, Consolas, monospace; font-weight: 800; }
+    .mtag { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .live-tag { color: var(--error); font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+
+    .trow {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 9px; font-size: 12px; border-bottom: 1px solid var(--border);
+    }
+    .trow:last-of-type { border-bottom: none; }
+    .trow.hl { background: rgba(56,189,248,0.18); }
+    .trow.winner { background: rgba(34,197,94,0.13); font-weight: 700; }
+    .trow.loser { opacity: 0.62; }
+    .tleft { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .tname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tright { display: flex; align-items: center; gap: 6px; shrink: 0; font-family: ui-monospace, Consolas, monospace; }
+    .score-num { font-size: 13px; font-weight: 800; min-width: 16px; text-align: right; }
+    .score-win { color: var(--success); }
+    .prob-txt { font-size: 11px; color: var(--muted); }
+    .obar { height: 3px; display: flex; background: var(--bg-sub); }
+    .mfoot {
+      padding: 4px 9px; font-size: 11px; color: var(--muted);
+      background: var(--bg-sub); border-top: 1px solid var(--border);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .qbox { border-radius: 9px; padding: 10px 12px; font-size: 12px; }
+    .q1 { background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.45); color: var(--success); }
+    .q2 { background: rgba(56,189,248,0.15); border: 1px solid rgba(56,189,248,0.45); color: var(--primary); }
+    .q3 { background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.45); color: var(--warning); }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; padding: 14px 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th { background: var(--card-head); color: var(--muted); font-size: 12px; font-weight: 700; }
+    tr:hover td { background: rgba(56,189,248,0.06); }
+    .mono { font-family: ui-monospace, Consolas, monospace; }
+    .pos { color: var(--success); font-weight: 700; }
+    .neg { color: var(--error); font-weight: 700; }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.68); display: none;
+      align-items: center; justify-content: center; padding: 16px; z-index: 999;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 880px; width: 100%; max-height: 86vh; overflow-y: auto;
+      padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="header-top">
+        <div class="title-wrap">
+          <h1>🏆 第六届曙光杯 · 实时可视化对阵看板</h1>
+          <span class="pill pill-live"><span class="dot-pulse"></span><span id="syncText">自动同步中</span></span>
+          <span class="pill mono" id="progressPill">进度 0/46 场</span>
+          <span class="pill mono" id="lotteryPill">3D: 952</span>
+        </div>
+        <div class="controls">
+          <button class="btn" onclick="fetchState(true)">🔄 立即刷新</button>
+          <button class="btn" onclick="toggleTheme()">🌗 切换明暗</button>
+        </div>
+      </div>
+      <div class="subline">
+        <div>
+          <span class="seed seed-top5">#1–#5 五强</span>
+          <span class="seed seed-mid">#6–#12 二梯队</span>
+          <span class="seed seed-low">#13–#22 挑战者</span>
+          <span style="margin-left:8px;">点击任意战队可高亮路径；点击 <strong>LIVE / 已完赛</strong> 场次可查看详细比分与 HLTV 3.0 面板</span>
+        </div>
+        <div class="mono" id="updatedAt">等待数据...</div>
+      </div>
+      <div class="tabs" id="tabs"></div>
+    </header>
+
+    <div id="liveStrip" class="live-strip"></div>
+    <main id="main"></main>
+  </div>
+
+  <!-- Match Detail Modal -->
+  <div id="modalBg" class="modal-bg" onclick="if(event.target===this) closeModal()">
+    <div class="modal" id="modalBody"></div>
+  </div>
+
+  <!--INIT_STATE-->
+  <script>
+    let STATE = null;
+    let ETAG = null;
+    let activeTab = "ALL";
+    let selectedTeam = null;
+    let modalMatchCode = null;
+
+    const TABS = [
+      { id: "ALL", label: "📋 四组总览" },
+      { id: "A",   label: "A 组 (6场)" },
+      { id: "B",   label: "B 组 (6场)" },
+      { id: "C",   label: "C 组 (8场)" },
+      { id: "D",   label: "💀 D 组 (8场)" },
+      { id: "KO",  label: "🏆 淘汰赛 (12进8 + 8强)" },
+      { id: "STATS", label: "📊 实时夺冠概率 & HLTV 榜" }
+    ];
+
+    function seedCls(p) { return p <= 5 ? "seed-top5" : (p <= 12 ? "seed-mid" : "seed-low"); }
+    function shortTag(s) { return s.length > 10 ? s.slice(0, 9) + "…" : s; }
+    function esc(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+    function teamObj(tid) { return tid ? STATE.teams[String(tid)] : null; }
+
+    function findMatch(code) {
+      if (!STATE) return null;
+      for (const g of ["A","B","C","D"]) {
+        for (const m of Object.values(STATE.groups[g].matches)) {
+          if (m.code === code) return m;
+        }
+      }
+      if (STATE.playin[code]) return STATE.playin[code];
+      if (STATE.knockout[code]) return STATE.knockout[code];
+      return null;
+    }
+
+    function renderTeamRow(tid, ph, score, prob, isWinner, isLoser) {
+      if (!tid && ph === "BYE") {
+        return `<div class="trow" style="opacity:0.5;font-style:italic;color:var(--muted);"><span>BYE（轮空）</span><span class="mono">—</span></div>`;
+      }
+      if (!tid) {
+        return `<div class="trow" style="color:var(--muted);"><span class="tname">${esc(ph)}</span><span class="mono" style="opacity:.6">TBD</span></div>`;
+      }
+      const t = teamObj(tid);
+      const hl = selectedTeam === tid ? "hl" : "";
+      const wl = isWinner ? "winner" : (isLoser ? "loser" : "");
+      const scoreHtml = score !== null
+        ? `<span class="score-num ${isWinner ? 'score-win' : ''}">${score}</span>`
+        : "";
+      const probHtml = prob !== null && !isWinner && !isLoser
+        ? `<span class="prob-txt">${prob.toFixed(1)}%</span>`
+        : `<span class="prob-txt">S${t.melee}</span>`;
+      return `
+        <div class="trow ${hl} ${wl}" onclick="event.stopPropagation(); toggleTeam(${tid})" style="cursor:pointer;">
+          <div class="tleft">
+            <span class="seed ${seedCls(t.power)}">#${t.power}</span>
+            <span class="tname" title="第${String(t.id).padStart(2,'0')}队 (${esc(t.tag)}) · 混战S${t.melee}">${String(t.id).padStart(2,'0')}·${esc(shortTag(t.tag))}</span>
+          </div>
+          <div class="tright">${probHtml}${scoreHtml}</div>
+        </div>`;
+    }
+
+    function renderMatchCard(m, label, extraFooter = "", isFinal = false) {
+      const clickable = (m.status === "live" || m.status === "finished");
+      const cls = [
+        "mcard",
+        clickable ? "clickable" : "",
+        m.status === "live" ? "is-live" : "",
+        (isFinal && m.status !== "live") ? "is-final" : "",
+        m.status === "bye" ? "is-bye" : ""
+      ].join(" ");
+
+      let tagHtml = `<span class="mtag">${esc(label)}</span>`;
+      if (m.status === "live") {
+        tagHtml = `<span class="live-tag"><span class="dot-pulse dot-red"></span>LIVE G${m.live.map_num} ${m.live.sa}-${m.live.sb}</span>`;
+      } else if (m.status === "finished") {
+        const maps = m.completed_maps.map(x => `${x.sa}-${x.sb}`).join(", ");
+        tagHtml = `<span class="mtag" style="color:var(--success);font-weight:700;">已完赛 (${maps})</span>`;
+      } else if (m.status === "bye") {
+        tagHtml = `<span class="mtag">轮空免战</span>`;
+      }
+
+      const showScore = (m.status === "live" || m.status === "finished");
+      const showOdds = (m.prob_a !== null && m.status !== "bye" && m.status !== "finished");
+      const bar = showOdds ? `<div class="obar"><div style="width:${m.prob_a}%;background:var(--chart1)"></div><div style="width:${m.prob_b}%;background:var(--chart2)"></div></div>` : "";
+      const foot = m.status === "live"
+        ? `实时大场胜率 ${m.prob_a.toFixed(1)}% vs ${m.prob_b.toFixed(1)}% · 点击看详情`
+        : (m.status === "finished" ? `点击查看本场 HLTV 3.0 赛后数据面板` : extraFooter);
+
+      return `
+        <div class="${cls}" ${clickable ? `onclick="openModal('${m.code}')"` : ""}>
+          <div class="mhead">
+            <span class="mcode">${m.code}</span>
+            ${tagHtml}
+          </div>
+          ${renderTeamRow(m.team_a, m.ph_a, showScore ? m.ma : null, showOdds ? m.prob_a : null, m.winner && m.winner === m.team_a, m.loser && m.loser === m.team_a)}
+          ${renderTeamRow(m.team_b, m.ph_b, showScore ? m.mb : null, showOdds ? m.prob_b : null, m.winner && m.winner === m.team_b, m.loser && m.loser === m.team_b)}
+          ${bar}
+          ${foot ? `<div class="mfoot">${esc(foot)}</div>` : ""}
+        </div>`;
+    }
+
+    function renderQualBadge(rankNum, gn, tid, title, sub, cls) {
+      const t = teamObj(tid);
+      const teamTxt = t ? `<div style="margin-top:4px;font-weight:800;color:var(--fg);"><span class="seed ${seedCls(t.power)}">#${t.power}</span> 第${String(t.id).padStart(2,'0')}队 (${esc(t.tag)})</div>` : `<div style="margin-top:3px;opacity:.85;">${sub}</div>`;
+      return `<div class="qbox ${cls}"><div style="font-weight:800;">${title}</div>${teamTxt}</div>`;
+    }
+
+    function renderGroupSection(gn) {
+      const g = STATE.groups[gn];
+      const gm = g.matches;
+      const isFive = g.is_five;
+      const W = 1140, cw = 242;
+      const c1 = 12, c2 = 290, c3 = 568, c4 = 846;
+      const lbY0 = 508, H = lbY0 + 270, ch = 46;
+
+      const rosterHtml = g.slots.filter(Boolean).map((tid, idx) => {
+        const t = teamObj(tid);
+        const hl = selectedTeam === tid ? "hl" : "";
+        return `
+          <button class="roster-btn ${hl}" onclick="toggleTeam(${tid})">
+            <span class="mono" style="color:var(--muted)">${gn}#${idx+1}</span>
+            <span class="seed ${seedCls(t.power)}">#${t.power}</span>
+            <span>第${String(t.id).padStart(2,'0')}队(${esc(t.tag)})</span>
+            <span class="mono" style="color:var(--muted)">出线 ${t.odds.top12.toFixed(0)}%</span>
+          </button>`;
+      }).join("");
+
+      const lines = [
+        `M ${c1+cw} ${26+ch} H ${c1+cw+18} V ${78+ch} H ${c2}`,
+        `M ${c1+cw} ${132+ch} H ${c1+cw+18} V ${78+ch} H ${c2}`,
+        `M ${c1+cw} ${250+ch} H ${c1+cw+18} V ${302+ch} H ${c2}`,
+        `M ${c1+cw} ${356+ch} H ${c1+cw+18} V ${302+ch} H ${c2}`,
+        `M ${c2+cw} ${78+ch} H ${c2+cw+20} V ${190+54} H ${c3}`,
+        `M ${c2+cw} ${302+ch} H ${c2+cw+20} V ${190+54} H ${c3}`,
+        `M ${c3+cw} ${190+38} H ${c3+cw+18} V ${146+30} H ${c4}`,
+        `M ${c3+cw} ${190+74} H ${c3+cw+18} V ${244+30} H ${c4}`,
+        `M ${c2+cw} ${lbY0+54} H ${c2+cw+20} V ${lbY0+66+54} H ${c3}`,
+        `M ${c2+cw} ${lbY0+136+54} H ${c2+cw+20} V ${lbY0+66+54} H ${c3}`,
+        `M ${c3+cw} ${lbY0+66+54} H ${c4}`,
+      ];
+
+      return `
+        <section class="section">
+          <div class="section-head">
+            <div class="section-title-row">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <h2>${g.name}</h2>
+                <span class="pill ${g.badge_cls}">${g.badge}</span>
+                <span style="font-size:12px;color:var(--muted)">${g.subtitle}</span>
+              </div>
+              <div class="mono" style="font-size:12px;color:var(--muted);display:flex;gap:14px;">
+                <span>组内均BO3 <strong style="color:var(--fg)">${g.avg_bo3}</strong></span>
+                <span>实时夺冠占比 <strong style="color:var(--fg)">${g.champ_sum}</strong></span>
+              </div>
+            </div>
+            <div class="roster-strip">${rosterHtml}</div>
+          </div>
+          <div class="bracket-wrap">
+            <div class="bracket-canvas" style="width:${W}px;height:${H}px;">
+              <div style="position:absolute;top:0;left:12px;font-size:12px;font-weight:800;color:var(--chart1);">▲ 胜者组 (Winners Bracket · BO3)</div>
+              <div style="position:absolute;left:12px;right:12px;top:${lbY0-34}px;border-top:1px dashed var(--border);"></div>
+              <div style="position:absolute;left:12px;top:${lbY0-24}px;font-size:12px;font-weight:800;color:var(--error);">▼ 败者组 (Losers Bracket · M7/M8 轮空自动折算)</div>
+
+              <svg style="position:absolute;inset:0;pointer-events:none;" width="${W}" height="${H}">
+                ${lines.map(d => `<path d="${d}" fill="none" stroke="var(--border)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />`).join("")}
+              </svg>
+
+              <div style="position:absolute;left:${c1}px;top:26px;width:${cw}px;">${renderMatchCard(gm.M1, "首轮")}</div>
+              <div style="position:absolute;left:${c1}px;top:132px;width:${cw}px;">${renderMatchCard(gm.M2, "首轮 · BO3 实打")}</div>
+              <div style="position:absolute;left:${c1}px;top:250px;width:${cw}px;">${renderMatchCard(gm.M3, "首轮")}</div>
+              <div style="position:absolute;left:${c1}px;top:356px;width:${cw}px;">${renderMatchCard(gm.M4, isFive ? "首轮" : "首轮 · BO3 实打")}</div>
+
+              <div style="position:absolute;left:${c2}px;top:78px;width:${cw}px;">${renderMatchCard(gm.M5, "胜者半决 · BO3")}</div>
+              <div style="position:absolute;left:${c2}px;top:302px;width:${cw}px;">${renderMatchCard(gm.M6, "胜者半决 · BO3")}</div>
+
+              <div style="position:absolute;left:${c3}px;top:190px;width:${cw}px;">${renderMatchCard(gm.M11, "胜者组决赛 · BO3", `胜→组一(8强) | 败→组二`, true)}</div>
+
+              <div style="position:absolute;left:${c4}px;top:146px;width:270px;">${renderQualBadge(1, gn, g.g1, `🏆 ${gn} 组第 1 名`, "直通 8 强双败胜者组", "q1")}</div>
+              <div style="position:absolute;left:${c4}px;top:244px;width:270px;">${renderQualBadge(2, gn, g.g2, `🥈 ${gn} 组第 2 名`, "晋级 12 进 8 附加赛(高顺位)", "q2")}</div>
+
+              <div style="position:absolute;left:${c1}px;top:${lbY0+28}px;width:${cw}px;background:var(--card);border:1px dashed var(--border);border-radius:9px;padding:10px 12px;font-size:12px;color:var(--muted);">
+                <div style="font-weight:700;color:var(--fg);margin-bottom:4px;">败者组首轮自动折算</div>
+                <div>• ${gn}-M7：M2 败者对 BYE，自动进 M9</div>
+                ${isFive
+                  ? `<div>• ${gn}-M8：BYE vs BYE 空场</div><div>• ${gn}-M10：M5 败者直接轮空进败决</div>`
+                  : `<div>• ${gn}-M8：M4 败者对 BYE，自动进 M10</div><div>• 交叉回避：M6败→M9，M5败→M10</div>`
+                }
+              </div>
+
+              <div style="position:absolute;left:${c2}px;top:${lbY0}px;width:${cw}px;">${renderMatchCard(gm.M9, "败者次轮 · 生死战", "败者 ❌ 淘汰")}</div>
+              <div style="position:absolute;left:${c2}px;top:${lbY0+136}px;width:${cw}px;">${renderMatchCard(gm.M10, isFive ? "败者次轮 · 轮空" : "败者次轮 · 生死战", isFive ? "M5败者直通败决" : "败者 ❌ 淘汰")}</div>
+              <div style="position:absolute;left:${c3}px;top:${lbY0+66}px;width:${cw}px;">${renderMatchCard(gm.M12, "败者组决赛 · 出线战", `胜→组三 | 败❌第4名`, true)}</div>
+              <div style="position:absolute;left:${c4}px;top:${lbY0+92}px;width:270px;">${renderQualBadge(3, gn, g.g3, `🥉 ${gn} 组第 3 名`, "晋级 12 进 8 附加赛(低顺位)", "q3")}</div>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    function renderKnockout() {
+      const pi = STATE.playin;
+      const ko = STATE.knockout;
+      const W = 1230, cw = 206, ch = 46;
+      const x1 = 12, x2 = 254, x3 = 496, x4 = 738, x5 = 980;
+      const H = 710;
+      const lines = [
+        `M ${x1+cw} ${30+ch} H ${x1+cw+18} V ${82+ch} H ${x2}`,
+        `M ${x1+cw} ${138+ch} H ${x1+cw+18} V ${82+ch} H ${x2}`,
+        `M ${x1+cw} ${252+ch} H ${x1+cw+18} V ${304+ch} H ${x2}`,
+        `M ${x1+cw} ${360+ch} H ${x1+cw+18} V ${304+ch} H ${x2}`,
+        `M ${x2+cw} ${82+ch} H ${x2+cw+18} V ${192+54} H ${x3}`,
+        `M ${x2+cw} ${304+ch} H ${x2+cw+18} V ${192+54} H ${x3}`,
+        `M ${x3+cw} ${192+46} H ${x5-18} V ${296+44} H ${x5}`,
+        `M ${x1+cw} ${492+ch} H ${x2}`,
+        `M ${x1+cw} ${600+ch} H ${x2}`,
+        `M ${x2+cw} ${492+ch} H ${x2+cw+18} V ${546+ch} H ${x3}`,
+        `M ${x2+cw} ${600+ch} H ${x2+cw+18} V ${546+ch} H ${x3}`,
+        `M ${x3+cw} ${546+ch} H ${x3+cw+18} V ${464+54} H ${x4}`,
+        `M ${x4+cw} ${464+54} H ${x5-18} V ${296+68} H ${x5}`,
+      ];
+      return `
+        <section class="section">
+          <div class="section-head"><div class="section-title-row"><h2>第二阶段 · 12 进 8 单败附加赛（BO3）</h2><span style="font-size:12px;color:var(--muted)">胜者晋级 8 强双败，败者并列第 9–12 名</span></div></div>
+          <div class="grid-4">
+            ${renderMatchCard(pi.P1, "胜者进 K2")}
+            ${renderMatchCard(pi.P2, "胜者进 K4")}
+            ${renderMatchCard(pi.P3, "胜者进 K3")}
+            ${renderMatchCard(pi.P4, "胜者进 K1")}
+          </div>
+        </section>
+        <section class="section">
+          <div class="section-head"><div class="section-title-row"><h2>第三阶段 · 8 强双败淘汰赛（K1–K13 BO3，K14 总决赛 BO5）</h2></div></div>
+          <div class="bracket-wrap">
+            <div class="bracket-canvas" style="width:${W}px;height:${H}px;">
+              <div style="position:absolute;top:0;left:12px;font-size:12px;font-weight:800;color:var(--chart1);">▲ 8 强胜者组</div>
+              <div style="position:absolute;left:12px;right:12px;top:464px;border-top:1px dashed var(--border);"></div>
+              <div style="position:absolute;left:12px;top:470px;font-size:12px;font-weight:800;color:var(--error);">▼ 8 强败者组</div>
+              <svg style="position:absolute;inset:0;pointer-events:none;" width="${W}" height="${H}">
+                ${lines.map(d => `<path d="${d}" fill="none" stroke="var(--border)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />`).join("")}
+              </svg>
+              <div style="position:absolute;left:${x1}px;top:30px;width:${cw}px;">${renderMatchCard(ko.K1, "8强胜者首轮")}</div>
+              <div style="position:absolute;left:${x1}px;top:138px;width:${cw}px;">${renderMatchCard(ko.K2, "8强胜者首轮")}</div>
+              <div style="position:absolute;left:${x1}px;top:252px;width:${cw}px;">${renderMatchCard(ko.K3, "8强胜者首轮")}</div>
+              <div style="position:absolute;left:${x1}px;top:360px;width:${cw}px;">${renderMatchCard(ko.K4, "8强胜者首轮")}</div>
+              <div style="position:absolute;left:${x2}px;top:82px;width:${cw}px;">${renderMatchCard(ko.K5, "胜者半决")}</div>
+              <div style="position:absolute;left:${x2}px;top:304px;width:${cw}px;">${renderMatchCard(ko.K6, "胜者半决")}</div>
+              <div style="position:absolute;left:${x3}px;top:192px;width:${cw}px;">${renderMatchCard(ko.K11, "胜者组决赛", "胜进总决赛 | 败入K13", true)}</div>
+              <div style="position:absolute;left:${x5}px;top:296px;width:${cw+20}px;">${renderMatchCard(ko.K14, "🏆 总决赛 BO5", "无败者组重置赛", true)}</div>
+
+              <div style="position:absolute;left:${x1}px;top:492px;width:${cw}px;">${renderMatchCard(ko.K7, "败者首轮 (7-8名)")}</div>
+              <div style="position:absolute;left:${x1}px;top:600px;width:${cw}px;">${renderMatchCard(ko.K8, "败者首轮 (7-8名)")}</div>
+              <div style="position:absolute;left:${x2}px;top:492px;width:${cw}px;">${renderMatchCard(ko.K9, "败者次轮 (5-6名)")}</div>
+              <div style="position:absolute;left:${x2}px;top:600px;width:${cw}px;">${renderMatchCard(ko.K10, "败者次轮 (5-6名)")}</div>
+              <div style="position:absolute;left:${x3}px;top:546px;width:${cw}px;">${renderMatchCard(ko.K12, "败者半决 (殿军)")}</div>
+              <div style="position:absolute;left:${x4}px;top:464px;width:${cw}px;">${renderMatchCard(ko.K13, "败者组决赛 (季军)", "胜进总决赛 K14", true)}</div>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    function renderStatsTab() {
+      const teams = Object.values(STATE.teams).sort((a,b) => (b.odds.champ - a.odds.champ) || (b.odds.top8 - a.odds.top8));
+      const oddsRows = teams.map((t, i) => {
+        const d = t.odds.champ - t.pre_champ;
+        const dCls = d > 0.05 ? "pos" : (d < -0.05 ? "neg" : "");
+        return `
+          <tr>
+            <td class="mono">${i+1}</td>
+            <td><span class="seed ${seedCls(t.power)}">#${t.power}</span> 第${String(t.id).padStart(2,'0')}队 (${esc(t.tag)})</td>
+            <td class="mono">${t.group}#${t.gslot} (S${t.melee})</td>
+            <td class="mono"><strong>${t.odds.champ.toFixed(2)}%</strong></td>
+            <td class="mono ${dCls}">${d >= 0 ? "+" : ""}${d.toFixed(2)}%</td>
+            <td class="mono">${t.odds.finals.toFixed(2)}%</td>
+            <td class="mono">${t.odds.top3.toFixed(2)}%</td>
+            <td class="mono">${t.odds.top8.toFixed(2)}%</td>
+            <td class="mono">${t.odds.top12.toFixed(2)}%</td>
+            <td class="mono">${t.odds.g1.toFixed(2)}%</td>
+          </tr>`;
+      }).join("");
+
+      const hltv = STATE.hltv_global;
+      const renderHltvTable = (rows, title) => {
+        if (!rows || rows.length === 0) {
+          return `<div style="padding:18px;color:var(--muted);font-size:13px;">正赛开打并录入小局后，这里会自动实时汇总全赛事 ${title} HLTV 3.0 排行榜。</div>`;
+        }
+        return `
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>#</th><th>战队与位次</th><th>角色/组合</th><th>K-D</th><th>K/D</th><th>USG%</th><th>eADR</th><th>Swing</th><th>MK</th><th>K-xK</th><th>Rating</th></tr></thead>
+              <tbody>
+                ${rows.slice(0, 25).map((r, i) => `
+                  <tr>
+                    <td class="mono">${i+1}</td>
+                    <td class="mono">第${String(r.team_id).padStart(2,'0')}队#${r.slot} (${esc(r.tag)})</td>
+                    <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;">${esc(r.name)}</td>
+                    <td class="mono">${r.K}-${r.D}</td>
+                    <td class="mono">${r.zero_d ? "∞" : r.kd.toFixed(2)}</td>
+                    <td class="mono">${r.usg_pct.toFixed(1)}%</td>
+                    <td class="mono">${r.eadr.toFixed(1)}</td>
+                    <td class="mono ${r.swing_pct>=0?'pos':'neg'}">${r.swing_pct>=0?'+':''}${r.swing_pct.toFixed(2)}%</td>
+                    <td class="mono">${r.mk}</td>
+                    <td class="mono ${r.k_minus_xk>=0?'pos':'neg'}">${r.k_minus_xk>=0?'+':''}${r.k_minus_xk.toFixed(2)}</td>
+                    <td class="mono"><strong>${r.rating.toFixed(2)}</strong></td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`;
+      };
+
+      return `
+        <section class="section">
+          <div class="section-head"><div class="section-title-row"><h2>📊 实时动态夺冠与晋级概率（25,000 次条件蒙特卡洛）</h2><span style="font-size:12px;color:var(--muted)">随每场实时比分与晋级自动重算</span></div></div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>排</th><th>战队（实力种子）</th><th>签位</th><th>夺冠%</th><th>vs定种前</th><th>决赛%</th><th>前三%</th><th>八强%</th><th>出线%</th><th>组一%</th></tr></thead>
+              <tbody>${oddsRows}</tbody>
+            </table>
+          </div>
+        </section>
+        <section class="section">
+          <div class="section-head"><div class="section-title-row"><h2>🔥 全赛事实战 HLTV 3.0 榜 · 单人组（已累计 ${hltv.total_rounds} 小局）</h2></div></div>
+          ${renderHltvTable(hltv.singles, "单人组")}
+        </section>
+        <section class="section">
+          <div class="section-head"><div class="section-title-row"><h2>🔥 全赛事实战 HLTV 3.0 榜 · 双人组</h2></div></div>
+          ${renderHltvTable(hltv.duos, "双人组")}
+        </section>`;
+    }
+
+    function renderLiveStrip() {
+      const strip = document.getElementById("liveStrip");
+      const codes = STATE.live_matches || [];
+      if (!codes.length) { strip.innerHTML = ""; return; }
+      strip.innerHTML = codes.map(code => {
+        const m = findMatch(code);
+        if (!m || !m.live) return "";
+        const ta = teamObj(m.team_a), tb = teamObj(m.team_b);
+        return `
+          <div class="live-banner-card" onclick="openModal('${m.code}')">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:6px;">
+              <span class="live-tag"><span class="dot-pulse dot-red"></span>正在直播 · ${m.code} (BO${m.bo})</span>
+              <span class="mono" style="color:var(--muted)">G${m.live.map_num} R${String(m.live.round_num).padStart(2,'0')} · ${esc(m.live.half)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:800;margin-bottom:6px;">
+              <span>第${String(ta.id).padStart(2,'0')}队(${esc(ta.tag)})</span>
+              <span class="mono" style="font-size:17px;">${m.ma} - ${m.mb} <span style="font-size:13px;color:var(--warning);">(本局 ${m.live.sa}-${m.live.sb})</span></span>
+              <span>第${String(tb.id).padStart(2,'0')}队(${esc(tb.tag)})</span>
+            </div>
+            <div class="obar" style="height:6px;border-radius:999px;overflow:hidden;">
+              <div style="width:${m.prob_a}%;background:var(--chart1)"></div>
+              <div style="width:${m.prob_b}%;background:var(--chart2)"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px;color:var(--muted);" class="mono">
+              <span>大场胜率 ${m.prob_a.toFixed(1)}%</span>
+              <span>本局胜率 ${m.live.map_prob_a.toFixed(1)}% vs ${(100-m.live.map_prob_a).toFixed(1)}%</span>
+              <span>${m.prob_b.toFixed(1)}% 大场胜率</span>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function openModal(code) {
+      modalMatchCode = code;
+      renderModal();
+      document.getElementById("modalBg").classList.add("open");
+    }
+    function closeModal() {
+      modalMatchCode = null;
+      document.getElementById("modalBg").classList.remove("open");
+    }
+
+    function renderModal() {
+      if (!modalMatchCode || !STATE) return;
+      const m = findMatch(modalMatchCode);
+      if (!m) return;
+      const ta = teamObj(m.team_a), tb = teamObj(m.team_b);
+      const mapsHtml = m.completed_maps.map(x => `<span class="pill mono">G${x.map}: ${x.sa}-${x.sb}</span>`).join(" ");
+      const liveHtml = m.live ? `<span class="pill" style="border-color:var(--error);color:var(--error);">🔴 G${m.live.map_num} R${String(m.live.round_num).padStart(2,'0')}: ${m.live.sa}-${m.live.sb} (${esc(m.live.half)})</span>` : "";
+
+      const renderSideSb = (sideKey, t) => {
+        if (!m.scoreboard || !m.scoreboard[sideKey]) return "";
+        const sb = m.scoreboard[sideKey];
+        const block = (rows, lbl) => {
+          const played = rows.some(r => r.A > 0);
+          if (!played) return "";
+          return `
+            <div style="margin-top:8px;font-size:12px;font-weight:700;color:var(--muted);">${lbl}</div>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead><tr><th>位次</th><th>名称</th><th>K-D</th><th>USG%</th><th>eADR</th><th>Swing</th><th>MK</th><th>K-xK</th><th>Rating</th></tr></thead>
+                <tbody>
+                  ${rows.map(r => `
+                    <tr>
+                      <td class="mono">#${r.slot}</td>
+                      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;">${esc(r.name)}</td>
+                      <td class="mono">${r.K}-${r.D}</td>
+                      <td class="mono">${r.usg_pct.toFixed(1)}%</td>
+                      <td class="mono">${r.A ? r.eadr.toFixed(1) : '-'}</td>
+                      <td class="mono ${r.swing_pct>=0?'pos':'neg'}">${r.swing_pct>=0?'+':''}${r.swing_pct.toFixed(2)}%</td>
+                      <td class="mono">${r.mk}</td>
+                      <td class="mono ${r.k_minus_xk>=0?'pos':'neg'}">${r.k_minus_xk>=0?'+':''}${r.k_minus_xk.toFixed(2)}</td>
+                      <td class="mono"><strong>${r.rating !== null ? r.rating.toFixed(2) : 'N/A'}</strong></td>
+                    </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>`;
+        };
+        return `<div style="margin-top:14px;"><h3 style="margin:0 0 6px 0;font-size:14px;">【第${String(t.id).padStart(2,'0')}队 (${esc(t.tag)})】</h3>${block(sb.singles, "单人线")}${block(sb.duos, "双人线")}</div>`;
+      };
+
+      document.getElementById("modalBody").innerHTML = `
+        <div class="modal-head">
+          <div>
+            <div style="font-size:16px;font-weight:800;">${m.code} (BO${m.bo}) · 第${String(ta.id).padStart(2,'0')}队(${esc(ta.tag)}) <span class="mono">${m.ma} - ${m.mb}</span> 第${String(tb.id).padStart(2,'0')}队(${esc(tb.tag)})</div>
+            <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;">${mapsHtml} ${liveHtml}</div>
+          </div>
+          <button class="btn" onclick="closeModal()">✕ 关闭</button>
+        </div>
+        ${renderSideSb("A", ta)}
+        ${renderSideSb("B", tb)}`;
+    }
+
+    function renderAll() {
+      if (!STATE) return;
+      document.getElementById("progressPill").textContent = `进度 ${STATE.progress.finished}/${STATE.progress.total} 场${STATE.progress.live_count ? ` · ${STATE.progress.live_count}场直播中` : ''}`;
+      document.getElementById("lotteryPill").textContent = `3D: ${STATE.lottery_3d}`;
+      document.getElementById("updatedAt").textContent = `最后同步: ${STATE.updated_at}`;
+
+      document.getElementById("tabs").innerHTML = TABS.map(t =>
+        `<button class="btn ${activeTab === t.id ? 'btn-active' : ''}" onclick="setTab('${t.id}')">${t.label}</button>`
+      ).join("");
+
+      renderLiveStrip();
+
+      const main = document.getElementById("main");
+      if (activeTab === "ALL") {
+        main.innerHTML = ["A","B","C","D"].map(renderGroupSection).join("");
+      } else if (activeTab === "KO") {
+        main.innerHTML = renderKnockout();
+      } else if (activeTab === "STATS") {
+        main.innerHTML = renderStatsTab();
+      } else {
+        main.innerHTML = renderGroupSection(activeTab);
+      }
+
+      if (modalMatchCode) renderModal();
+    }
+
+    window.setTab = (id) => { activeTab = id; renderAll(); };
+    window.toggleTeam = (tid) => { selectedTeam = (selectedTeam === tid) ? null : tid; renderAll(); };
+    window.toggleTheme = () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+    };
+
+    const IS_LOCAL = (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+    const POLL_MS = IS_LOCAL ? 5000 : 15000;
+
+    async function fetchState(force = false) {
+      try {
+        let res;
+        if (IS_LOCAL) {
+          const headers = (!force && ETAG) ? { "If-None-Match": ETAG } : {};
+          res = await fetch("/api/state", { headers, cache: "no-store" });
+          if (res.status === 304) {
+            document.getElementById("syncText").textContent = "LIVE · 已是最新";
+            return;
+          }
+        } else {
+          const bust = force ? Date.now() : Math.floor(Date.now() / 15000);
+          res = await fetch("./state.json?t=" + bust, { cache: "no-store" });
+        }
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        ETAG = res.headers.get("ETag");
+        STATE = await res.json();
+        document.getElementById("syncText").textContent = IS_LOCAL ? "LIVE · 每5秒自动同步" : "在线看板 · 每15秒自动同步";
+        renderAll();
+      } catch (err) {
+        document.getElementById("syncText").textContent = "同步重试中...";
+      }
+    }
+
+    if (window.__INIT_STATE__) {
+      STATE = window.__INIT_STATE__;
+      ETAG = window.__INIT_ETAG__ || null;
+      document.getElementById("syncText").textContent = "LIVE · 每5秒自动同步";
+      renderAll();
+    } else {
+      fetchState(true);
+    }
+    setInterval(() => fetchState(false), POLL_MS);
+  </script>
+</body>
+</html>
