@@ -573,15 +573,48 @@
         const m = findMatch(code);
         if (!m || !m.live) return "";
         const ta = teamObj(m.team_a), tb = teamObj(m.team_b);
+        const lv = m.live;
+        const hasRProb = (typeof lv.round_prob_a === "number");
+        const rpa = hasRProb ? lv.round_prob_a : 50;
+        const rpb = hasRProb ? lv.round_prob_b : 50;
+        const slotA = lv.slot_a ? `#${lv.slot_a} ` : "";
+        const slotB = lv.slot_b ? `#${lv.slot_b} ` : "";
+        const stA = lv.streak_a >= 1 ? ` 🔥${lv.streak_a}连胜` : "";
+        const stB = lv.streak_b >= 1 ? ` 🔥${lv.streak_b}连胜` : "";
+        const unitBox = (lv.unit_a && lv.unit_b) ? `
+          <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--card);border:1px solid var(--border);font-size:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;">
+              <div style="min-width:0;flex:1;">
+                <span style="color:var(--chart1);font-weight:700;">⚔️ ${slotA}${esc(lv.unit_a)}</span>
+                <span style="color:var(--warning);font-size:11px;">${stA}</span>
+              </div>
+              <span class="mono" style="color:var(--muted);font-weight:700;">VS</span>
+              <div style="min-width:0;flex:1;text-align:right;">
+                <span style="color:var(--warning);font-size:11px;">${stB}</span>
+                <span style="color:var(--chart2);font-weight:700;">${slotB}${esc(lv.unit_b)}</span>
+              </div>
+            </div>
+            ${hasRProb ? `
+              <div class="obar" style="height:5px;border-radius:999px;overflow:hidden;">
+                <div style="width:${rpa}%;background:var(--chart1)"></div>
+                <div style="width:${rpb}%;background:var(--chart2)"></div>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:3px;color:var(--muted);" class="mono">
+                <span>本小局胜率 <strong style="color:var(--chart1)">${rpa.toFixed(2)}%</strong></span>
+                <span>R${String(lv.round_num).padStart(2,'0')} 对位预测</span>
+                <span><strong style="color:var(--chart2)">${rpb.toFixed(2)}%</strong> 本小局胜率</span>
+              </div>
+            ` : ""}
+          </div>` : "";
         return `
           <div class="live-banner-card" onclick="openModal('${m.code}')">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:6px;">
               <span class="live-tag"><span class="dot-pulse dot-red"></span>正在直播 · ${m.code} (BO${m.bo})</span>
-              <span class="mono" style="color:var(--muted)">G${m.live.map_num} R${String(m.live.round_num).padStart(2,'0')} · ${esc(m.live.half)}</span>
+              <span class="mono" style="color:var(--muted)">G${lv.map_num} R${String(lv.round_num).padStart(2,'0')} · ${esc(lv.half)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:800;margin-bottom:6px;">
               <span>第${String(ta.id).padStart(2,'0')}队(${esc(ta.tag)})</span>
-              <span class="mono" style="font-size:17px;">${m.ma} - ${m.mb} <span style="font-size:13px;color:var(--warning);">(本局 ${m.live.sa}-${m.live.sb})</span></span>
+              <span class="mono" style="font-size:17px;">${m.ma} - ${m.mb} <span style="font-size:13px;color:var(--warning);">(本局 ${lv.sa}-${lv.sb})</span></span>
               <span>第${String(tb.id).padStart(2,'0')}队(${esc(tb.tag)})</span>
             </div>
             <div class="obar" style="height:6px;border-radius:999px;overflow:hidden;">
@@ -590,9 +623,10 @@
             </div>
             <div style="display:flex;justify-content:space-between;font-size:11px;margin-top:4px;color:var(--muted);" class="mono">
               <span>大场胜率 ${m.prob_a.toFixed(1)}%</span>
-              <span>本局胜率 ${m.live.map_prob_a.toFixed(1)}% vs ${(100-m.live.map_prob_a).toFixed(1)}%</span>
+              <span>本局胜率 ${lv.map_prob_a.toFixed(1)}% vs ${(100-lv.map_prob_a).toFixed(1)}%</span>
               <span>${m.prob_b.toFixed(1)}% 大场胜率</span>
             </div>
+            ${unitBox}
           </div>`;
       }).join("");
     }
@@ -614,6 +648,14 @@
       const ta = teamObj(m.team_a), tb = teamObj(m.team_b);
       const mapsHtml = m.completed_maps.map(x => `<span class="pill mono">G${x.map}: ${x.sa}-${x.sb}</span>`).join(" ");
       const liveHtml = m.live ? `<span class="pill" style="border-color:var(--error);color:var(--error);">🔴 G${m.live.map_num} R${String(m.live.round_num).padStart(2,'0')}: ${m.live.sa}-${m.live.sb} (${esc(m.live.half)})</span>` : "";
+      const liveDuelHtml = (m.live && m.live.unit_a && m.live.unit_b) ? `
+        <div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--bg-sub);border:1px solid var(--border);font-size:12px;">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span><strong style="color:var(--chart1);">⚔️ ${m.live.slot_a ? '#'+m.live.slot_a+' ' : ''}${esc(m.live.unit_a)}</strong>${typeof m.live.round_prob_a === 'number' ? ` <span class="mono">(${m.live.round_prob_a.toFixed(2)}%)</span>` : ''}</span>
+            <span class="mono" style="color:var(--muted);">VS</span>
+            <span><strong style="color:var(--chart2);">${m.live.slot_b ? '#'+m.live.slot_b+' ' : ''}${esc(m.live.unit_b)}</strong>${typeof m.live.round_prob_b === 'number' ? ` <span class="mono">(${m.live.round_prob_b.toFixed(2)}%)</span>` : ''}</span>
+          </div>
+        </div>` : "";
 
       const renderSideSb = (sideKey, t) => {
         if (!m.scoreboard || !m.scoreboard[sideKey]) return "";
@@ -654,6 +696,7 @@
           </div>
           <button class="btn" onclick="closeModal()">✕ 关闭</button>
         </div>
+        ${liveDuelHtml}
         ${renderSideSb("A", ta)}
         ${renderSideSb("B", tb)}`;
     }
